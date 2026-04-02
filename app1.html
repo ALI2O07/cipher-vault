@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ciphervault - Ordered</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body, html {
+    margin: 0;
+    height: 100%;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, #0b0c10, #1f2833, #45a29e);
+    color: white;
+    overflow: hidden;
+}
+
+/* Welcome Screen */
+#welcomeScreen {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100%;
+    width: 100%;
+    flex-direction: column;
+    text-align: center;
+    cursor: pointer;
+    animation: fadeIn 1s ease-in-out;
+}
+#welcomeScreen h1 { font-size: 48px; margin-bottom: 20px; }
+#welcomeScreen p { font-size: 20px; opacity: 0.8; }
+
+/* Main App */
+#appContainer {
+    display: none;
+    height: 100%;
+    width: 100%;
+    justify-content: center;
+    align-items: center;
+    animation: fadeIn 1s ease-in-out;
+}
+
+/* Container */
+.container {
+    backdrop-filter: blur(20px);
+    background: rgba(255,255,255,0.05);
+    border-radius: 25px;
+    padding: 40px;
+    width: 450px;
+    box-shadow: 0 0 50px rgba(0,0,0,0.7);
+    transition: all 0.3s ease;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+.container:hover { box-shadow: 0 0 70px rgba(0,0,0,0.9); }
+
+h2 { margin-bottom: 30px; font-size: 28px; letter-spacing: 1px; text-align: center; }
+
+/* Inputs */
+textarea, input {
+    width: 100%;
+    padding: 15px;
+    margin: 10px 0;
+    border-radius: 15px;
+    border: none;
+    outline: none;
+    background: rgba(255,255,255,0.1);
+    color: white;
+    font-size: 16px;
+    transition: 0.3s;
+}
+textarea:focus, input:focus { background: rgba(255,255,255,0.2); }
+
+/* Buttons */
+button {
+    padding: 14px 0;
+    margin: 8px 2px;
+    border: none;
+    border-radius: 15px;
+    cursor: pointer;
+    font-weight: bold;
+    font-size: 16px;
+    transition: 0.3s;
+}
+
+button.encrypt, button.decrypt {
+    padding: 20px 0;
+    font-size: 22px;
+    border-radius: 20px;
+    width: 48%;
+}
+
+.button-row { display: flex; justify-content: space-between; width: 100%; margin-bottom: 10px; }
+
+button.download, button.copy, button.qr { width: 100%; margin-top: 8px; }
+
+button.encrypt { background: linear-gradient(45deg, #ff3c00, #ff6f00); color: #fff; }
+button.decrypt { background: linear-gradient(45deg, #006aff, #00c3ff); color: #fff; }
+button.download { background: linear-gradient(45deg, #8e2de2, #4a00e0); color: #fff; }
+button.copy { background: linear-gradient(45deg, #00b894, #00cec9); color: #fff; }
+button.qr { background: linear-gradient(45deg, #f39c12, #e74c3c); color: #fff; }
+
+button:hover { transform: scale(1.05); opacity: 0.9; }
+
+#result { margin-top: 20px; min-height: 40px; word-wrap: break-word; text-align: center; font-size: 17px; }
+.progress-bar { width: 0%; height: 6px; background: #00ffcc; border-radius: 3px; margin-top: 10px; transition: width 0.5s ease; }
+#qrCode { margin-top: 15px; text-align: center; }
+
+/* Animations */
+@keyframes fadeIn { from { opacity: 0; transform: scale(0.9);} to { opacity: 1; transform: scale(1);} }
+
+/* Responsive */
+@media (max-width: 500px) {
+    .container { width: 90%; padding: 20px; }
+    button.encrypt, button.decrypt { font-size: 18px; padding: 16px 0; width: 48%; }
+    h2 { font-size: 24px; }
+}
+</style>
+</head>
+<body>
+
+<div id="welcomeScreen">
+    <h1>Welcome to ciphervault</h1>
+    <p>Click anywhere to start</p>
+</div>
+
+<div id="appContainer">
+<div class="container">
+<h2>Secret Messaging System</h2>
+
+<textarea id="message" placeholder="Enter your message"></textarea>
+<input type="password" id="password" placeholder="Password">
+<label><input type="checkbox" onclick="togglePassword()"> Show Password</label>
+
+<div class="button-row">
+    <button class="encrypt" onclick="encrypt()">Encrypt</button>
+    <button class="decrypt" onclick="decrypt()">Decrypt</button>
+</div>
+
+<button class="download" onclick="downloadFile()">Download Encrypted File</button>
+<input type="file" onchange="loadFile(event)" style="margin-top: 10px;">
+<button class="copy" onclick="copyText()">Copy</button>
+<button class="qr" onclick="generateQR()">Generate QR</button>
+
+<div class="progress-bar" id="progress"></div>
+<div id="result"></div>
+<div id="qrCode"></div>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+<script>
+const welcomeScreen = document.getElementById("welcomeScreen");
+const appContainer = document.getElementById("appContainer");
+welcomeScreen.addEventListener("click", () => {
+    welcomeScreen.style.display = "none";
+    appContainer.style.display = "flex";
+});
+
+async function getKey(password) {
+    const enc = new TextEncoder().encode(password);
+    const hash = await crypto.subtle.digest("SHA-256", enc);
+    return crypto.subtle.importKey("raw", hash, "AES-GCM", false, ["encrypt","decrypt"]);
+}
+
+async function encrypt() {
+    const msg = document.getElementById("message").value;
+    const pwd = document.getElementById("password").value;
+    if (!msg || !pwd) { alert("Please fill all fields"); return; }
+
+    const key = await getKey(pwd);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const progress = document.getElementById("progress");
+    progress.style.width = "10%";
+
+    const encrypted = await crypto.subtle.encrypt({name:"AES-GCM",iv:iv}, key, new TextEncoder().encode(msg));
+    progress.style.width = "70%";
+
+    const data = new Uint8Array([...iv, ...new Uint8Array(encrypted)]);
+    window.currentData = data;
+
+    progress.style.width = "100%";
+    setTimeout(()=> progress.style.width="0%", 500);
+
+    document.getElementById("result").innerText = "Encryption Successful";
+
+    setTimeout(()=> {
+        window.currentData = null;
+        document.getElementById("result").innerText = "Message deleted (expired)";
+        document.getElementById("qrCode").innerHTML = "";
+    }, 60000);
+}
+
+async function decrypt() {
+    const pwd = document.getElementById("password").value;
+    if (!window.currentData) { alert("No data available"); return; }
+
+    const key = await getKey(pwd);
+    try {
+        const iv = window.currentData.slice(0,12);
+        const data = window.currentData.slice(12);
+        const decrypted = await crypto.subtle.decrypt({name:"AES-GCM",iv:iv}, key, data);
+        document.getElementById("result").innerText = new TextDecoder().decode(decrypted);
+    } catch {
+        alert("Incorrect password");
+    }
+}
+
+function downloadFile() {
+    if (!window.currentData) { alert("No data available"); return; }
+    const blob = new Blob([window.currentData]);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "secret.enc";
+    a.click();
+}
+
+function loadFile(e) {
+    const file = e.target.files[0];
+    const reader = new FileReader();
+    reader.onload = ()=>{
+        window.currentData = new Uint8Array(reader.result);
+        document.getElementById("result").innerText = "File loaded successfully";
+    };
+    reader.readAsArrayBuffer(file);
+}
+
+function copyText() {
+    navigator.clipboard.writeText(document.getElementById("result").innerText);
+    alert("Copied to clipboard");
+}
+
+function togglePassword() {
+    const p = document.getElementById("password");
+    p.type = p.type === "password" ? "text" : "password";
+}
+
+function generateQR() {
+    if (!window.currentData) { alert("No data to generate QR"); return; }
+    const qrContainer = document.getElementById("qrCode");
+    qrContainer.innerHTML = "";
+    const encoded = btoa(String.fromCharCode(...window.currentData));
+    QRCode.toCanvas(qrContainer, encoded, {width:200}, function (error) {
+        if (error) console.error(error);
+    });
+}
+</script>
+</body>
+</html>
